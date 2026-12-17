@@ -6,3 +6,18 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+model EmailTemplate {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  subject   String
+  htmlBody  String   @db.Text
+  textBody  String?  @db.Text
+  variables String[] @default([])
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("email_templates")
+}

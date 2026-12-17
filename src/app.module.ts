@@ -4,6 +4,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './database';
+import { EmailTemplatesModule } from './email-templates';
 import { RabbitMqModule } from './rabbitmq';
 import { TestModule } from './test';
 
@@ -43,6 +44,7 @@ import { TestModule } from './test';
     }),
     PrismaModule,
     RabbitMqModule,
+    EmailTemplatesModule,
     TestModule,
   ],
   controllers: [AppController],
