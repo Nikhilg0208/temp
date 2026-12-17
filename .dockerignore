@@ -6,6 +6,6 @@ dist
 !.env.example
 *.log
 coverage
-docker-compose.yml
+docker-compose*.yml
 Dockerfile
 .dockerignore
