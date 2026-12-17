@@ -19,6 +19,25 @@ services:
       retries: 5
       start_period: 15s
 
+  postgres:
+    image: postgres:16-alpine
+    container_name: notification-postgres-dev
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5435}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-notify_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-notify_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-notifications}
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-notify_admin} -d ${POSTGRES_DB:-notifications}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   app:
     build:
       context: .
@@ -28,6 +47,8 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
     ports:
       - "${API_PORT:-3000}:${API_PORT:-3000}"
     env_file:
@@ -35,3 +56,4 @@ services:
 
 volumes:
   rabbitmq_dev_data:
+  postgres_dev_data:
