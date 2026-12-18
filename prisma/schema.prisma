@@ -7,6 +7,21 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  IN_APP
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  QUEUED
+  PROCESSING
+  SENT
+  FAILED
+}
+
 model EmailTemplate {
   id        String   @id @default(uuid())
   name      String
@@ -20,4 +35,20 @@ model EmailTemplate {
   updatedAt DateTime @updatedAt
 
   @@map("email_templates")
+}
+
+model NotificationJob {
+  id           String              @id @default(uuid())
+  channel      NotificationChannel
+  provider     String?
+  status       NotificationStatus  @default(QUEUED)
+  recipient    String
+  payload      Json
+  errorMessage String?             @db.Text
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([channel, status])
+  @@index([createdAt])
+  @@map("notification_jobs")
 }
