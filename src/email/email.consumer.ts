@@ -1,25 +1,30 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NotificationJobsService } from '../notification-jobs';
 import { RabbitMqConsumerService } from '../rabbitmq';
-import { EMAIL_PROVIDER, EMAIL_QUEUE } from './email.constants';
+import { EMAIL_PROVIDER, resolveEmailQueueName } from './email.constants';
 import { EmailQueueJob, EmailService } from './email.service';
 import type { EmailProviderPort } from './providers/email-provider.port';
 
 @Injectable()
 export class EmailConsumer implements OnModuleInit {
   private readonly logger = new Logger(EmailConsumer.name);
+  private readonly emailQueue: string;
 
   constructor(
     private readonly consumer: RabbitMqConsumerService,
     private readonly emailService: EmailService,
     private readonly notificationJobs: NotificationJobsService,
+    configService: ConfigService,
     @Inject(EMAIL_PROVIDER)
     private readonly emailProvider: EmailProviderPort,
-  ) {}
+  ) {
+    this.emailQueue = resolveEmailQueueName(configService);
+  }
 
   async onModuleInit(): Promise<void> {
     await this.consumer.consume<EmailQueueJob>(
-      EMAIL_QUEUE,
+      this.emailQueue,
       async (job) => {
         this.logger.log(
           `Processing email jobId=${job.jobId} to=${JSON.stringify(job.to)}`,

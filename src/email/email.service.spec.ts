@@ -1,14 +1,51 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { NotificationChannel } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database';
 import type { NotificationJobsService } from '../notification-jobs';
 import type { RabbitMqProducerService } from '../rabbitmq';
-import { EMAIL_QUEUE } from './email.constants';
 import { EmailService } from './email.service';
 
+function mockConfig(queueName?: string): ConfigService {
+  return {
+    get: (key: string) =>
+      key === 'RABBITMQ_EMAIL_QUEUE' ? queueName : undefined,
+    getOrThrow: (key: string) => {
+      if (key === 'RABBITMQ_EMAIL_QUEUE' && queueName !== undefined) {
+        return queueName;
+      }
+      throw new Error(`Missing env var: ${key}`);
+    },
+  } as unknown as ConfigService;
+}
+
 describe('EmailService', () => {
-  it('saves a QUEUED NotificationJob and enqueues onto email.send.queue', async () => {
+  it('throws when RABBITMQ_EMAIL_QUEUE is not configured', () => {
+    expect(
+      () =>
+        new EmailService(
+          {} as RabbitMqProducerService,
+          {} as PrismaService,
+          {} as NotificationJobsService,
+          mockConfig(),
+        ),
+    ).toThrow(/RABBITMQ_EMAIL_QUEUE/);
+  });
+
+  it('throws when RABBITMQ_EMAIL_QUEUE is empty', () => {
+    expect(
+      () =>
+        new EmailService(
+          {} as RabbitMqProducerService,
+          {} as PrismaService,
+          {} as NotificationJobsService,
+          mockConfig('   '),
+        ),
+    ).toThrow(/cannot be empty/);
+  });
+
+  it('saves a QUEUED NotificationJob and enqueues onto RABBITMQ_EMAIL_QUEUE', async () => {
     const sendToQueue = vi.fn().mockResolvedValue(undefined);
     const createQueued = vi.fn().mockResolvedValue({});
     const markFailed = vi.fn().mockResolvedValue({});
@@ -17,7 +54,12 @@ describe('EmailService', () => {
     const prisma = {} as PrismaService;
     const jobs = { createQueued, markFailed } as unknown as NotificationJobsService;
 
-    const service = new EmailService(producer, prisma, jobs);
+    const service = new EmailService(
+      producer,
+      prisma,
+      jobs,
+      mockConfig('custom.email.queue'),
+    );
     const result = await service.enqueueEmail({
       to: ['user@example.com'],
       subject: 'Welcome',
@@ -25,7 +67,7 @@ describe('EmailService', () => {
     });
 
     expect(result.status).toBe('QUEUED');
-    expect(result.queue).toBe(EMAIL_QUEUE);
+    expect(result.queue).toBe('custom.email.queue');
     expect(createQueued).toHaveBeenCalledWith(
       expect.objectContaining({
         id: result.jobId,
@@ -35,7 +77,7 @@ describe('EmailService', () => {
       }),
     );
     expect(sendToQueue).toHaveBeenCalledTimes(1);
-    expect(sendToQueue.mock.calls[0][0]).toBe(EMAIL_QUEUE);
+    expect(sendToQueue.mock.calls[0][0]).toBe('custom.email.queue');
     expect(markFailed).not.toHaveBeenCalled();
   });
 
@@ -48,6 +90,7 @@ describe('EmailService', () => {
       { sendToQueue } as unknown as RabbitMqProducerService,
       {} as PrismaService,
       { createQueued, markFailed } as unknown as NotificationJobsService,
+      mockConfig('email.send.queue'),
     );
 
     await expect(
@@ -69,6 +112,7 @@ describe('EmailService', () => {
       {} as RabbitMqProducerService,
       {} as PrismaService,
       {} as NotificationJobsService,
+      mockConfig('email.send.queue'),
     );
 
     await expect(
@@ -87,6 +131,7 @@ describe('EmailService', () => {
       {} as RabbitMqProducerService,
       prisma,
       {} as NotificationJobsService,
+      mockConfig('email.send.queue'),
     );
 
     await expect(
@@ -114,6 +159,7 @@ describe('EmailService', () => {
       {} as RabbitMqProducerService,
       prisma,
       {} as NotificationJobsService,
+      mockConfig('email.send.queue'),
     );
     const resolved = await service.resolveEmailContent({
       jobId: 'job-1',

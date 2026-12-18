@@ -5,12 +5,13 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NotificationChannel, Prisma } from '@prisma/client';
 import { PrismaService } from '../database';
 import { NotificationJobsService } from '../notification-jobs';
 import { RabbitMqProducerService } from '../rabbitmq';
 import { SendEmailDto } from './dto/send-email.dto';
-import { EMAIL_QUEUE } from './email.constants';
+import { resolveEmailQueueName } from './email.constants';
 import type { SendEmailInput } from './providers/email-provider.port';
 
 export interface EmailQueueJob {
@@ -31,12 +32,16 @@ export interface EmailQueueJob {
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
+  private readonly emailQueue: string;
 
   constructor(
     private readonly producer: RabbitMqProducerService,
     private readonly prisma: PrismaService,
     private readonly notificationJobs: NotificationJobsService,
-  ) {}
+    configService: ConfigService,
+  ) {
+    this.emailQueue = resolveEmailQueueName(configService);
+  }
 
   async enqueueEmail(dto: SendEmailDto) {
     const hasTemplate = Boolean(dto.templateSlug?.trim());
@@ -87,7 +92,7 @@ export class EmailService {
     });
 
     try {
-      await this.producer.sendToQueue(EMAIL_QUEUE, job, {
+      await this.producer.sendToQueue(this.emailQueue, job, {
         messageId: jobId,
         correlationId: jobId,
       });
@@ -101,12 +106,12 @@ export class EmailService {
     }
 
     this.logger.log(
-      `Queued email jobId=${jobId} on "${EMAIL_QUEUE}" to=${JSON.stringify(job.to)}`,
+      `Queued email jobId=${jobId} on "${this.emailQueue}" to=${JSON.stringify(job.to)}`,
     );
 
     return {
       status: 'QUEUED',
-      queue: EMAIL_QUEUE,
+      queue: this.emailQueue,
       jobId,
     };
   }
