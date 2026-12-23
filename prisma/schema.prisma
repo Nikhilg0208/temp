@@ -21,3 +21,27 @@ model EmailTemplate {
 
   @@map("email_templates")
 }
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model EmailLog {
+  id           String      @id @default(uuid())
+  to           String[]
+  cc           String[]    @default([])
+  bcc          String[]    @default([])
+  subject      String
+  templateSlug String?
+  status       EmailStatus @default(PENDING)
+  messageId    String?
+  error        String?     @db.Text
+  sentAt       DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([status, createdAt])
+  @@map("email_logs")
+}
