@@ -54,6 +54,12 @@ export class EmailTemplatesService {
     });
   }
 
+  async findBySlug(slug: string) {
+    return this.prisma.emailTemplate.findUniqueOrThrow({
+      where: { slug },
+    });
+  }
+
   async update(id: string, dto: UpdateEmailTemplateDto) {
     const template = await this.prisma.emailTemplate.update({
       where: { id },

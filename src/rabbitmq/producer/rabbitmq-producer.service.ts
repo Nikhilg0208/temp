@@ -14,16 +14,22 @@ export class RabbitMqProducerService
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(RabbitMqProducerService.name);
-  private publisherChannel!: ChannelWrapper;
+  private publisherChannel?: ChannelWrapper;
 
   constructor(private readonly connectionService: RabbitMqConnectionService) {}
 
   async onModuleInit(): Promise<void> {
-    this.publisherChannel = this.connectionService.createChannel({
-      json: false,
-    });
-    await this.publisherChannel.waitForConnect();
+    await this.ensureChannel().waitForConnect();
     this.logger.log('Producer channel ready');
+  }
+
+  private ensureChannel(): ChannelWrapper {
+    if (!this.publisherChannel) {
+      this.publisherChannel = this.connectionService.createChannel({
+        json: false,
+      });
+    }
+    return this.publisherChannel;
   }
 
   async assertExchange(
@@ -31,7 +37,7 @@ export class RabbitMqProducerService
     type: 'direct' | 'topic' | 'fanout' | 'headers',
     options: Options.AssertExchange = { durable: true },
   ): Promise<void> {
-    await this.publisherChannel.addSetup(async (ch: ConfirmChannel) => {
+    await this.ensureChannel().addSetup(async (ch: ConfirmChannel) => {
       await ch.assertExchange(exchange, type, options);
     });
   }
@@ -40,7 +46,7 @@ export class RabbitMqProducerService
     queue: string,
     options: Options.AssertQueue = { durable: true },
   ): Promise<void> {
-    await this.publisherChannel.addSetup(async (ch: ConfirmChannel) => {
+    await this.ensureChannel().addSetup(async (ch: ConfirmChannel) => {
       await ch.assertQueue(queue, options);
     });
   }
@@ -51,7 +57,7 @@ export class RabbitMqProducerService
     routingKey: string,
     args?: Record<string, unknown>,
   ): Promise<void> {
-    await this.publisherChannel.addSetup(async (ch: ConfirmChannel) => {
+    await this.ensureChannel().addSetup(async (ch: ConfirmChannel) => {
       await ch.bindQueue(queue, exchange, routingKey, args);
     });
   }
@@ -66,7 +72,7 @@ export class RabbitMqProducerService
       `[PRODUCER -> PUBLISH] exchange="${exchange}" routingKey="${routingKey}" messageId="${options.messageId ?? 'none'}" payload=${this.formatPayloadForLog(payload)}`,
     );
 
-    await this.publisherChannel.publish(
+    await this.ensureChannel().publish(
       exchange,
       routingKey,
       this.serializePayload(payload),
@@ -83,7 +89,7 @@ export class RabbitMqProducerService
       `[PRODUCER -> SEND_TO_QUEUE] queue="${queue}" messageId="${options.messageId ?? 'none'}" payload=${this.formatPayloadForLog(payload)}`,
     );
 
-    await this.publisherChannel.sendToQueue(
+    await this.ensureChannel().sendToQueue(
       queue,
       this.serializePayload(payload),
       this.buildPublishProperties(options),
