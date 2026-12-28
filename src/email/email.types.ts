@@ -7,6 +7,7 @@ export interface SendEmailOptions {
   replyTo?: string;
   cc?: string | string[];
   bcc?: string | string[];
+  saveToSentItems?: boolean;
 }
 
 export interface SendEmailResult {
@@ -26,4 +27,5 @@ export interface EmailQueuePayload {
   html?: string;
   text?: string;
   templateSlug?: string;
+  saveToSentItems?: boolean;
 }

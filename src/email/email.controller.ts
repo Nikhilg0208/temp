@@ -13,7 +13,7 @@ import { QueryEmailJobsDto } from './dto/query-email-jobs.dto';
 import { SendEmailDto } from './dto/send-email.dto';
 import { EmailQueueService } from './email-queue.service';
 
-@Controller('email')
+@Controller(['email', 'emails'])
 export class EmailController {
   constructor(private readonly emailQueueService: EmailQueueService) {}
 

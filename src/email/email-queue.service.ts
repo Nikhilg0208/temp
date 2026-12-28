@@ -4,6 +4,7 @@ import {
   Logger,
   OnApplicationBootstrap,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database';
 import { EmailTemplatesService } from '../email-templates';
 import {
@@ -17,10 +18,10 @@ import {
   EMAIL_DLQ_ROUTING_KEY,
   EMAIL_DLX_EXCHANGE,
   EMAIL_EXCHANGE,
-  EMAIL_QUEUE,
   EMAIL_QUEUE_OPTIONS,
   EMAIL_QUEUE_PREFETCH,
   EMAIL_ROUTING_KEY,
+  resolveEmailQueueName,
 } from './email.constants';
 import { EmailService } from './email.service';
 import { EmailQueuePayload } from './email.types';
@@ -36,6 +37,7 @@ const HTML_ESCAPE_MAP: Record<string, string> = {
 @Injectable()
 export class EmailQueueService implements OnApplicationBootstrap {
   private readonly logger = new Logger(EmailQueueService.name);
+  private readonly emailQueue: string;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -43,12 +45,15 @@ export class EmailQueueService implements OnApplicationBootstrap {
     private readonly emailTemplatesService: EmailTemplatesService,
     private readonly producer: RabbitMqProducerService,
     private readonly consumer: RabbitMqConsumerService,
-  ) {}
+    configService: ConfigService,
+  ) {
+    this.emailQueue = resolveEmailQueueName(configService);
+  }
 
   async onApplicationBootstrap(): Promise<void> {
     await this.setupTopology();
     await this.consumer.consume<EmailQueuePayload>(
-      EMAIL_QUEUE,
+      this.emailQueue,
       (payload) => this.handleEmailJob(payload),
       {
         prefetch: EMAIL_QUEUE_PREFETCH,
@@ -72,9 +77,9 @@ export class EmailQueueService implements OnApplicationBootstrap {
     await this.producer.assertExchange(EMAIL_EXCHANGE, 'direct', {
       durable: true,
     });
-    await this.producer.assertQueue(EMAIL_QUEUE, EMAIL_QUEUE_OPTIONS);
+    await this.producer.assertQueue(this.emailQueue, EMAIL_QUEUE_OPTIONS);
     await this.producer.bindQueue(
-      EMAIL_QUEUE,
+      this.emailQueue,
       EMAIL_EXCHANGE,
       EMAIL_ROUTING_KEY,
     );
@@ -105,6 +110,7 @@ export class EmailQueueService implements OnApplicationBootstrap {
       html: content.html,
       text: content.text,
       templateSlug: content.templateSlug,
+      saveToSentItems: dto.saveToSentItems,
     };
 
     try {
@@ -123,13 +129,13 @@ export class EmailQueueService implements OnApplicationBootstrap {
     }
 
     this.logger.log(
-      `Queued email job ${log.id} to ${dto.to.join(', ')} (template=${content.templateSlug ?? 'direct'})`,
+      `Queued email job ${log.id} queue="${this.emailQueue}" to ${dto.to.join(', ')} (template=${content.templateSlug ?? 'direct'})`,
     );
 
     return {
       status: 'queued',
       jobId: log.id,
-      queue: EMAIL_QUEUE,
+      queue: this.emailQueue,
     };
   }
 
@@ -156,6 +162,7 @@ export class EmailQueueService implements OnApplicationBootstrap {
         subject: payload.subject,
         html: payload.html,
         text: payload.text,
+        saveToSentItems: payload.saveToSentItems,
       });
 
       await this.prisma.emailLog.update({
@@ -189,6 +196,9 @@ export class EmailQueueService implements OnApplicationBootstrap {
     text?: string;
     templateSlug?: string;
   }> {
+    const html = dto.html ?? dto.htmlBody;
+    const text = dto.text ?? dto.textBody;
+
     if (dto.templateSlug) {
       const template = await this.emailTemplatesService.findBySlug(
         dto.templateSlug,
@@ -219,7 +229,7 @@ export class EmailQueueService implements OnApplicationBootstrap {
       };
     }
 
-    if (!dto.subject || (!dto.html && !dto.text)) {
+    if (!dto.subject || (!html && !text)) {
       throw new BadRequestException(
         'Provide either templateSlug, or subject with html/text content',
       );
@@ -227,8 +237,8 @@ export class EmailQueueService implements OnApplicationBootstrap {
 
     return {
       subject: dto.subject,
-      html: dto.html,
-      text: dto.text,
+      html,
+      text,
     };
   }
 

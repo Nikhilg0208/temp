@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   ArrayNotEmpty,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsNotEmpty,
   IsObject,
@@ -55,7 +56,17 @@ export class SendEmailDto {
   @IsOptional()
   @IsString()
   @IsNotEmpty()
+  htmlBody?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
   text?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  textBody?: string;
 
   @IsOptional()
   @IsString()
@@ -65,4 +76,8 @@ export class SendEmailDto {
   @IsOptional()
   @IsEmail()
   replyTo?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  saveToSentItems?: boolean;
 }
